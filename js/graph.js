@@ -18,7 +18,6 @@
 import { api } from './api.js';
 import { settings } from './config.js';
 import { ELEMENT_TYPES, RELATIONSHIP_TYPES, LAYERS } from './archimate.js';
-import { FILTER_OPS } from './properties.js';
 import { NESTING_TYPES } from './nesting.js';
 import { CSV_DELIMITER } from './csv.js';
 
@@ -38,10 +37,8 @@ export function filterParams(filter, props) {
       ...(r.type ? { type: r.type } : {}), ...(r.source ? { sourceType: r.source } : {}), ...(r.target ? { targetType: r.target } : {}),
     }));
   }
-  if (props?.hasFilter()) {
-    const op = FILTER_OPS[props.filterOp] || FILTER_OPS.has;
-    out.property = { name: props.filterName, op: op.api, ...(op.needsValue ? { value: props.filterValue } : {}) };
-  }
+  // 2.37.0: `properties` (groups, API 3.29.0) when the filter has more than one condition
+  if (props?.hasFilter()) Object.assign(out, props.apiFilter());
   return out;
 }
 

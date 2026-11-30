@@ -78,4 +78,21 @@ describe('properties', () => {
     assert.equal(d.legendTitle, 'owner');
     assert.deepEqual(d.legend.map(([, v]) => v), ['IT', NOT_SET]);
   });
+
+  test('2.37.0: a filter of several conditions: AND binds tighter than OR; encoded as fa: / fo:; the properties of the API', () => {
+    const o = new PropertyOptions({ filterName: 'owner', filterOp: 'eq', filterValue: 'IT',
+      filterMore: [{ join: 'and', name: 'cost', op: 'has', value: '' }, { join: 'or', name: 'owner', op: 'missing', value: '' }] });
+    assert.ok(o.elementOk(item([['owner', 'it'], ['cost', '5']])), 'the first group');
+    assert.ok(!o.elementOk(item([['owner', 'IT']])), 'not the whole first group');
+    assert.ok(o.elementOk(item([['cost', '5']])), 'the second group');
+    assert.ok(!o.elementOk(item([['owner', 'Sales'], ['cost', '1']])));
+    assert.equal(o.encode(), 'f:owner.eq.IT~fa:cost.has.~fo:owner.missing.');
+    const back = PropertyOptions.decode(o.encode());
+    assert.deepEqual(back.filterMore, o.filterMore);
+    assert.equal(back.describeFilter(), 'owner equals “IT” AND cost is set OR owner is not set');
+    assert.deepEqual(o.apiFilter(), { properties: [[{ name: 'owner', op: 'eq', value: 'IT' }, { name: 'cost', op: 'exists' }], [{ name: 'owner', op: 'missing' }]] });
+    assert.deepEqual(new PropertyOptions({ filterName: 'owner' }).apiFilter(), { property: { name: 'owner', op: 'exists' } }, 'one condition: property');
+    assert.deepEqual(new PropertyOptions({ filterMore: o.filterMore }).filterMore, [], 'none without a first condition');
+    assert.deepEqual(PropertyOptions.decode('fa:cost.has.').filterMore, []);
+  });
 });

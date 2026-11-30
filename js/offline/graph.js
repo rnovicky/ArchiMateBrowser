@@ -112,12 +112,22 @@ class Filters {
 
 const NO_FILTER = new Filters();
 
-/** routers/v2/graph.py _reader: a reader that evaluates the request's `property` condition. */
+/** predicates.element_property_condition: the request's `property` and `properties` (API 3.29.0) as a test, or null. */
+export function propertyConditions(model, body) {
+  const one = p => { const op = p.op || (p.value == null ? 'exists' : 'eq'); return e => model.meets(e, p.name, op, p.value ?? null); };
+  const tests = [];
+  if (body.property) tests.push(one(body.property));
+  if (body.properties?.length) {
+    const groups = body.properties.map(g => g.map(one));
+    tests.push(e => groups.some(g => g.every(test => test(e))));
+  }
+  return tests.length ? e => tests.every(test => test(e)) : null;
+}
+
+/** routers/v2/graph.py _reader: a reader that evaluates the request's `property` and `properties` conditions. */
 function readerFor(model, body) {
-  const p = body.property;
-  if (!p) return new Reader(model);
-  const op = p.op || (p.value == null ? 'exists' : 'eq');
-  return new Reader(model, e => model.meets(e, p.name, op, p.value ?? null));
+  const test = propertyConditions(model, body);
+  return test ? new Reader(model, test) : new Reader(model);
 }
 
 /** routers/v2/graph.py _filters: `layers`, `elementTypes` and `property` together mean that all must hold. */
@@ -131,7 +141,7 @@ function filtersFor(body, reader = null) {
   return new Filters({
     elementTypes: types,
     relationshipTypes: body.relationshipTypes != null ? new Set(body.relationshipTypes) : null,
-    byProperty: body.property != null,
+    byProperty: body.property != null || !!body.properties?.length,
     hidden, endType: reader && hidden.length ? id => reader.typeOf(id) : null,
   });
 }

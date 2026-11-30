@@ -210,7 +210,7 @@ export async function openModel(model, hash = {}) {
   if (missing(filterName) || missing(label) || missing(colour)) {
     setPropertyOptions(new PropertyOptions({
       ...state.props,
-      ...(missing(filterName) ? { filterName: '', filterOp: 'has', filterValue: '' } : {}),
+      ...(missing(filterName) ? { filterName: '', filterOp: 'has', filterValue: '', filterMore: [] } : {}),
       ...(missing(label) ? { label: '' } : {}),
       ...(missing(colour) ? { colour: '' } : {}),
     }), { rerender: false, redraw: true });

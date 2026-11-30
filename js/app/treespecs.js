@@ -196,7 +196,7 @@ export function buildTree(store) {
     children: [
       {
         key: 'folders', icon: '📁', label: t('Folders'), title: t('Organization tree (<organizations>)'),
-        sub: st.organizations.folders ? String(st.organizations.folders) : '', data: { kind: 'whole' },
+        sub: st.organizations.folders ? String(st.organizations.folders) : '', data: { kind: 'whole', folders: true },
         loadChildren: async () => {
           const { roots } = await s.loadFolders();
           return roots.length ? orgSpecs(roots) : [{ label: t('No folders in this model'), muted: true }];

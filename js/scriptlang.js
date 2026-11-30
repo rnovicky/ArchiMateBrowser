@@ -11,7 +11,7 @@ export const KEYWORDS = [
   'via', 'elements', 'paths', 'from', 'to', 'all', 'relationships', 'whole', 'model', 'it', 'hide', 'show', 'only',
   'viewpoint', 'label', 'colour', 'by', 'language', 'nesting', 'on', 'off', 'with', 'assignment', 'groupings', 'layout',
   'compact', 'balanced', 'readable', 'lines', 'orthogonal', 'polyline', 'splines', 'bundle', 'spacing', 'effort',
-  'documentation', 'any', 'relationship',
+  'documentation', 'any', 'relationship', 'none',
 ];
 const KEYWORD_SET = new Set([...KEYWORDS, 'neighborhood', 'color']);
 const TYPES = [...ELEMENT_TYPES, 'Junction', ...RELATIONSHIP_TYPES];

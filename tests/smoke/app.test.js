@@ -3344,7 +3344,8 @@ describe('smoke', () => {
     const box = await waitFor(() => app.$('#layout-panel #opt-rel-labels'), { what: 'the checkbox' });
     assert.equal(box.checked, true, 'shown by default');
     box.click();
-    await waitFor(() => visible() === 0, { what: 'names hidden' });
+    // 2.37.0: a generated diagram is laid out again: wait for the new drawing
+    await waitFor(() => app.$('#tab-layout svg.view-svg')?.hasAttribute('data-hide-rel-labels') && labels().length > 0 && visible() === 0, { what: 'names hidden', timeout: 20000 });
     assert.equal(await exported(), 0, 'and left out of Download .svg');
     assert.equal(JSON.parse(app.win.localStorage.getItem(SETTINGS)).hideRelLabels, true, 'remembered');
     assert.equal(app.$('#btn-layout-default').disabled, false, 'Set to default offered');
@@ -3648,5 +3649,42 @@ describe('smoke', () => {
       for (const v of await mine()) await fetch(`/api/v2/models/${M}/views/${v.id}`, { method: 'DELETE', headers: ANY_VERSION });
       if (ran.storedScriptId) await fetch(`/api/v2/models/${M}/recipe-scripts/${ran.storedScriptId}`, { method: 'DELETE' });
     }
+  });
+
+  // 2.37.0: a new folder at the top from the tree's Folders; relationship names hidden: laid out without room for them
+  test('2.37.0: the tree\'s Folders offers New folder… with Edit on, which makes a folder at the top', async () => {
+    const base = `/api/v2/models/${M}`;
+    let made = null;
+    try {
+      const app = await openApp(`#model=${M}`);
+      (await waitFor(() => !app.$('#btn-edit-mode').hidden && app.$('#btn-edit-mode'), { what: 'the switch' })).click();
+      app.ctx(await waitFor(() => app.treeRow('Folders'), { what: 'Folders' }));
+      await waitFor(() => app.menu()?.includes('New folder…'), { what: 'the entry' });
+      app.clickMenu('New folder…');
+      const d = await waitFor(() => (app.$('#folder-name-dialog')?.open && app.$('#folder-name-dialog')), { what: 'the folder name' });
+      d.querySelector('input').value = 'Smoke top folder';
+      d.querySelector('button[value=ok]').click();
+      await waitFor(async () => (made = (await (await fetch(`${base}/organizations`, { headers: ANY_VERSION })).json()).find(f => f.label === 'Smoke top folder')), { what: 'made' });
+      assert.equal(made.parentId ?? null, null, 'at the top');
+      assert.deepEqual(app.errors, []);
+    } finally {
+      if (made) await fetch(`${base}/organizations/${made.id}`, { method: 'DELETE', headers: ANY_VERSION });
+    }
+  });
+
+  test('2.37.0: hiding the names of relationships lays a generated diagram out again, without room for them', async () => {
+    const app = await openApp(`#model=${M}&d=wm`);
+    const svg = () => app.$('#tab-layout svg.view-svg');
+    await waitFor(() => svg()?.querySelector('.v-conn-label'), { what: 'the diagram with names', timeout: 20000 });
+    const area = () => { const b = svg().getBBox(); return b.width * b.height; };
+    const before = area();
+    app.$('#btn-layout').click();
+    const box = await waitFor(() => app.$('#layout-panel #opt-rel-labels'), { what: 'the checkbox' });
+    const first = svg();
+    box.click();
+    await waitFor(() => svg() && svg() !== first && svg().hasAttribute('data-hide-rel-labels'), { what: 'laid out again', timeout: 20000 });
+    app.$('#layout-panel #opt-rel-labels').click();
+    await waitFor(() => svg() && !svg().hasAttribute('data-hide-rel-labels') && Math.abs(area() - before) < 1, { what: 'as before', timeout: 20000 });
+    assert.deepEqual(app.errors, []);
   });
 });

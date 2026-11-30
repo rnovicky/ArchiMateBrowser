@@ -22,6 +22,8 @@ import {
 import { revealInTree, select } from './routing.js';
 import { $, state } from './state.js';
 import { liveRecipeEntries, liveScriptEntries } from './scriptdialog.js';
+import { editing } from './editing.js';
+import { newFolder } from './manage.js';
 import { inNewTab } from './tabs.js';
 import { errorMessage, h, status } from './ui.js';
 
@@ -432,17 +434,19 @@ export function openTreeMenu(data, spec, at, treeRoot, { extra = [] } = {}) {
   if (data.kind === 'whole') {
     const total = s.stats.elements.total, max = Number(settings.wholeModelMax) || 0;
     const title = t('The whole model ({n} element)|The whole model ({n} elements)', { n: total });
+    // 2.37.0: the Folders branch is the top of the folder tree: a new folder at the top, with Edit on
+    const top = data.folders && editing() ? ['-', { label: t('New folder…'), title: t('A new folder at the top of the folder tree'), action: () => newFolder(null) }] : [];
     if (!state.apiVersion || olderThan(state.apiVersion, '3.20.0')) {
-      popupMenu(title, [{ label: t('A diagram of the whole model needs API 3.20.0'), disabled: true }], at, opts);
+      popupMenu(title, [{ label: t('A diagram of the whole model needs API 3.20.0'), disabled: true }, ...top], at, opts);
       return true;
     }
     if (!total || total > max) {
-      popupMenu(title, [{ label: total ? t('A diagram of the whole model is offered up to {max} elements (Settings)', { max }) : t('The model has no elements.'), disabled: true }], at, opts);
+      popupMenu(title, [{ label: total ? t('A diagram of the whole model is offered up to {max} elements (Settings)', { max }) : t('The model has no elements.'), disabled: true }, ...top], at, opts);
       return true;
     }
     return menuWhenReady(async () => {
       const ids = await allElementIds();
-      return [title, actionEntries(actionContext('whole', {}, { ids })), at, opts];
+      return [title, [...actionEntries(actionContext('whole', {}, { ids })), ...top], at, opts];
     });
   }
 
@@ -534,7 +538,7 @@ export function removePropertyFilterEntry() {
   const po = state.props;
   return po.filterName ? {
     label: t('Remove the property filter ({filter})', { filter: po.describeFilter() }),
-    action: () => setPropertyOptions(new PropertyOptions({ ...po, filterName: '', filterOp: 'has', filterValue: '' }), { redraw: true }),
+    action: () => setPropertyOptions(new PropertyOptions({ ...po, filterName: '', filterOp: 'has', filterValue: '', filterMore: [] }), { redraw: true }),
   } : null;
 }
 
@@ -552,7 +556,7 @@ export function propertyValueMenuEntries(name, value) {
   const active = po.filterName === name && po.filterOp === 'eq' && po.filterValue === value;
   return [
     { label: t('Only elements where {name} = “{value}”', { name, value }), note: state.store.propertyIndex.get(name)?.valueCounts.get(value),
-      disabled: active, action: () => setPropertyOptions(new PropertyOptions({ ...po, filterName: name, filterOp: 'eq', filterValue: value }), { redraw: true }) },
+      disabled: active, action: () => setPropertyOptions(new PropertyOptions({ ...po, filterName: name, filterOp: 'eq', filterValue: value, filterMore: [] }), { redraw: true }) },
     removePropertyFilterEntry(),
     '-',
     { label: t('Find items with it'), action: () => findWithProperty(name, value) },
@@ -696,10 +700,10 @@ export function openLegendMenu(deco, colour, text, at) {
     prop ? [
       '-',
       { label: notSet ? t('Only elements without {property}', { property: prop }) : t('Only elements where {property} = this value', { property: prop }), title: filterNote,
-        action: () => set(notSet ? { filterName: prop, filterOp: 'missing', filterValue: '' } : { filterName: prop, filterOp: 'eq', filterValue: text }) },
+        action: () => set(notSet ? { filterName: prop, filterOp: 'missing', filterValue: '', filterMore: [] } : { filterName: prop, filterOp: 'eq', filterValue: text, filterMore: [] }) },
       { label: notSet ? t('Hide elements without {property}', { property: prop }) : t('Hide elements with this value'), title: filterNote,
-        action: () => set(notSet ? { filterName: prop, filterOp: 'has', filterValue: '' } : { filterName: prop, filterOp: 'ne', filterValue: text }) },
-      state.props.filterName ? { label: t('Remove the property filter'), action: () => set({ filterName: '', filterOp: 'has', filterValue: '' }) } : null,
+        action: () => set(notSet ? { filterName: prop, filterOp: 'has', filterValue: '', filterMore: [] } : { filterName: prop, filterOp: 'ne', filterValue: text, filterMore: [] }) },
+      state.props.filterName ? { label: t('Remove the property filter'), action: () => set({ filterName: '', filterOp: 'has', filterValue: '', filterMore: [] }) } : null,
       { label: t('Stop colouring by {property}', { property: prop }), action: () => set({ colour: '' }) },
     ] : null,
   ], at);

@@ -2,7 +2,7 @@
 // so the snapshot carries what the API found (API 3.14.0); the relationship matrix and the hierarchy of
 // the landscape map are ported from its app/services/reports.py and app/routers/v2/reports.py.
 
-import { HttpError, MAX_GRAPH_ELEMENTS, Reader } from './graph.js';
+import { HttpError, MAX_GRAPH_ELEMENTS, Reader, propertyConditions } from './graph.js';
 import { LAYER_TYPES } from './layers.js';
 import { casefold } from './model.js';
 
@@ -71,10 +71,8 @@ function resolveSet(m, spec) {
     and(e => shown.has(e.id));
   }
   if (spec.elementTypes != null) { const types = new Set(spec.elementTypes); and(e => types.has(e.type)); }
-  if (spec.property != null) {
-    const p = spec.property, op = p.op || (p.value == null ? 'exists' : 'eq');
-    and(e => m.meets(e, p.name, op, p.value ?? null));
-  }
+  const wanted = propertyConditions(m, spec); // `property` and `properties` (API 3.29.0)
+  if (wanted) and(wanted);
   return m.elementList.filter(test).map(e => e.id);
 }
 

@@ -209,6 +209,37 @@ function layoutNodes(nodes, { absolute = false } = {}) {
   return { bounds, order };
 }
 
+// 2.37.0: the name of a relationship in a generated diagram, measured in the font it is drawn in and wrapped to at
+// most REL_LABEL_MAX px a line, so the automatic layout keeps exactly its room free (no overlaps)
+export const REL_LABEL_MAX = 150;
+export const REL_LABEL_LINE = 13;
+let measureContext;
+/** The width of `text` in px in the font of a relationship's name (11 px Segoe UI); an estimate without a canvas. */
+export function relLabelWidth(text) {
+  try {
+    if (measureContext === undefined) {
+      const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1)
+        : typeof document !== 'undefined' ? document.createElement('canvas') : null;
+      measureContext = canvas?.getContext('2d') || null;
+      if (measureContext) measureContext.font = '11px "Segoe UI", Arial, sans-serif';
+    }
+  } catch { measureContext = null; }
+  return measureContext ? measureContext.measureText(text).width : text.length * 6.2;
+}
+
+/** A relationship's name as lines of at most REL_LABEL_MAX px (a longer word keeps a line of its own): { lines, w, h }. */
+export function relLabelBox(text) {
+  const lines = [];
+  let line = '';
+  for (const word of String(text).trim().split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && relLabelWidth(next) > REL_LABEL_MAX) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  const w = Math.ceil(Math.max(0, ...lines.map(relLabelWidth))) + 6;
+  return { lines, w, h: lines.length * REL_LABEL_LINE + 1 };
+}
+
 export function wrap(text, maxChars) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const lines = [];
@@ -563,7 +594,12 @@ export function renderViewSvg({
     }, g);
     const text = c.half === 'first' ? null : c.label || rel?.name;
     const labelFont = { ...fontAttrs(c.style?.font), fill: rgb(c.style?.font?.color) || null };
-    if (text && c.labelAt) {
+    if (text && c.labelAt?.lines?.length > 1) {
+      // 2.37.0: a long name, wrapped into the room the automatic layout kept for it
+      const x = c.labelAt.x + c.labelAt.w / 2;
+      const label = el('text', { x, y: c.labelAt.y + REL_LABEL_LINE - 2, 'text-anchor': 'middle', class: 'v-text v-conn-label', ...labelFont }, g);
+      c.labelAt.lines.forEach((line, i) => { el('tspan', { x, dy: i ? REL_LABEL_LINE : 0 }, label).textContent = line; });
+    } else if (text && c.labelAt) {
       // label position computed by the automatic layout
       el('text', { x: c.labelAt.x + c.labelAt.w / 2, y: c.labelAt.y + c.labelAt.h - 2, 'text-anchor': 'middle', class: 'v-text v-conn-label', ...labelFont }, g).textContent = text;
     } else if (text) {

@@ -222,6 +222,8 @@ for (const [label, id] of [['fixture', M], ['synthetic', SYN.model]]) {
         { hideRelationships: [{ sourceType: 'Relationship' }, { type: relTypes[0] }] },
         prop ? { property: { name: prop.name, op: 'exists' } } : {},
         prop ? { property: { name: prop.name, op: 'eq', value: prop.values[0].value } } : {},
+        // 2.37.0 (API 3.29.0): groups of conditions
+        prop ? { properties: [[{ name: prop.name, op: 'eq', value: prop.values[0].value }, { name: prop.name, op: 'exists' }], [{ name: prop.name, op: 'missing' }]] } : {},
       ];
     };
 

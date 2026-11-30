@@ -859,8 +859,11 @@ their own coordinates):
   * *Bundle at busy elements:* turns the hub ports on or off.
 * **Labels → Relationship names** (2.32.0) draws the names of relationships
   next to their lines, or not. It applies to every diagram, stored views
-  included, at once and without a new layout, and to *Download .svg/.png*
-  and *Copy image*; it is remembered in this browser.
+  included, and to *Download .svg/.png* and *Copy image*; it is remembered in
+  this browser. Since 2.37.0 a generated diagram is laid out again: without
+  room for the names when they are hidden. A stored view keeps its drawing.
+  The automatic layout measures each name and wraps a long one onto several
+  lines, so names do not overlap lines, boxes or each other.
 
   Any change re-lays the diagram. The button shows the active preset
   (*Layout: Readable*, or *Custom*).
@@ -1232,6 +1235,7 @@ and the views it is taken out of. *File in folder…* moves an element, a
 relationship or a view of the source to another folder. Folders get *New
 folder…*, *Rename…*, *Move to…* and *Delete…*; a folder with contents is
 deleted only after choosing where they go, and what is filed in it stays.
+*New folder…* on the tree's **Folders** (2.37.0) makes a folder at the top.
 
 Only a model **mastered here** can be edited (API 3.16.0, BL-58): one made
 through the API, or imported and kept here. A model linked to a file is

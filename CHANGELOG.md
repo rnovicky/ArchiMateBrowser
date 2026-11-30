@@ -3,6 +3,25 @@
 Version numbers start at 2.7.0 (2026-10-23); before, changes were listed
 by date, with the version of the ArchiMate API they need.
 
+## 2.37.0 (2026-11-30)
+
+Needs the ArchiMate API 3.29.0 for a property filter of several conditions.
+
+* **New folder… on the tree's Folders** (with *Edit* on) makes a folder at the
+  top of the folder tree; before, only the ⋮ model menu offered it.
+* **Relationship names no longer overlap** in generated diagrams. A name is
+  measured in the font it is drawn in (it was estimated per letter, and a long
+  name was given at most 160 px), and a long name is wrapped onto several
+  lines, so the automatic layout keeps exactly the room it takes.
+* **Hiding relationship names lays the diagram out again**, without room for
+  the names, so it looks as a diagram without names should; showing them lays
+  it out with room again. Stored views keep their drawing.
+* **A property filter of several conditions** (API 3.29.0), as a recipe
+  script's `only where @Owner = "Finance" and @Cost or not @Owner` writes it:
+  diagrams, the offline copy and the reports apply it, the Filters tab shows
+  the conditions after the first and *remove* keeps only the first. The
+  script editor knows `none` (`incoming none`, `outgoing none`).
+
 ## 2.36.0 (2026-11-28)
 
 Needs the ArchiMate API 3.28.0 for deleting a script's diagrams.

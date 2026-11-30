@@ -72,31 +72,63 @@ export function colourScale(values) {
 }
 
 export class PropertyOptions {
-  constructor({ label = '', colour = '', filterName = '', filterOp = 'has', filterValue = '', lang = '' } = {}) {
-    Object.assign(this, { label, colour, filterName, filterOp, filterValue, lang });
+  // 2.37.0 (API 3.29.0): filterMore, the conditions after the first: [{ join: 'and'|'or', name, op, value }]; AND binds
+  // tighter than OR (a recipe script's "only where @A and @B or @C"). Without a first condition there are none.
+  constructor({ label = '', colour = '', filterName = '', filterOp = 'has', filterValue = '', lang = '', filterMore = [] } = {}) {
+    Object.assign(this, { label, colour, filterName, filterOp, filterValue, lang, filterMore: filterName ? filterMore : [] });
+  }
+
+  /** The filter's conditions in groups (OR of ANDs): [[{ name, op, value }, …], …]; [] without a filter. */
+  filterGroups() {
+    if (!this.filterName) return [];
+    const groups = [[{ name: this.filterName, op: this.filterOp, value: this.filterValue }]];
+    for (const c of this.filterMore) {
+      const cond = { name: c.name, op: c.op, value: c.value || '' };
+      if (c.join === 'or') groups.push([cond]); else groups[groups.length - 1].push(cond);
+    }
+    return groups;
   }
 
   isDefault() { return !this.label && !this.colour && !this.filterName && !this.lang; }
   hasFilter() { return !!this.filterName; }
 
-  /** Does the element pass the property filter? */
+  /** Does the element pass the property filter (every condition of at least one group)? */
   elementOk = el => {
     if (!this.filterName) return true;
-    const v = propertyValue(el, this.filterName, this.lang);
-    const want = this.filterValue.toLowerCase();
-    switch (this.filterOp) {
+    return this.filterGroups().some(group => group.every(c => this.meets(el, c)));
+  };
+
+  /** One condition { name, op, value } on an element. */
+  meets(el, { name, op, value }) {
+    const v = propertyValue(el, name, this.lang);
+    const want = (value || '').toLowerCase();
+    switch (op) {
       case 'missing': return v === undefined;
       case 'eq': return v !== undefined && v.toLowerCase() === want;
       case 'contains': return v !== undefined && v.toLowerCase().includes(want);
       case 'ne': return v === undefined || v.toLowerCase() !== want;
       default: return v !== undefined;
     }
-  };
+  }
 
   describeFilter() {
     if (!this.filterName) return '';
-    const op = FILTER_OPS[this.filterOp] || FILTER_OPS.has;
-    return `${this.filterName} ${op.label}${op.needsValue ? ` “${this.filterValue}”` : ''}`;
+    const one = ({ name, op, value }) => {
+      const o = FILTER_OPS[op] || FILTER_OPS.has;
+      return `${name} ${o.label}${o.needsValue ? ` “${value}”` : ''}`;
+    };
+    return this.filterGroups().map(g => g.map(one).join(' AND ')).join(' OR ');
+  }
+
+  /** 2.37.0: the filter as the API's `property` (one condition) or `properties` (groups, API 3.29.0), or {}. */
+  apiFilter() {
+    if (!this.filterName) return {};
+    const api = ({ name, op, value }) => {
+      const o = FILTER_OPS[op] || FILTER_OPS.has;
+      return { name, op: o.api, ...(o.needsValue ? { value } : {}) };
+    };
+    const groups = this.filterGroups();
+    return groups.length === 1 && groups[0].length === 1 ? { property: api(groups[0][0]) } : { properties: groups.map(g => g.map(api)) };
   }
 
   /**
@@ -129,6 +161,7 @@ export class PropertyOptions {
     if (this.label) parts.push(`l:${e(this.label)}`);
     if (this.colour) parts.push(`c:${e(this.colour)}`);
     if (this.filterName) parts.push(`f:${e(this.filterName)}.${this.filterOp}.${e(this.filterValue)}`);
+    if (this.filterName) for (const c of this.filterMore) parts.push(`f${c.join === 'or' ? 'o' : 'a'}:${e(c.name)}.${c.op}.${e(c.value || '')}`);
     if (this.lang) parts.push(`g:${e(this.lang)}`);
     return parts.join('~');
   }
@@ -149,7 +182,12 @@ export class PropertyOptions {
         o.filterOp = FILTER_OPS[op] ? op : 'has';
         o.filterValue = d(rest.join('.'));
       }
+      if (k === 'fa' || k === 'fo') { // 2.37.0: the conditions after the first
+        const [name, op, ...rest] = v.split('.');
+        if (name) o.filterMore.push({ join: k === 'fo' ? 'or' : 'and', name: d(name), op: FILTER_OPS[op] ? op : 'has', value: d(rest.join('.')) });
+      }
     }
+    if (!o.filterName) o.filterMore = [];
     return o;
   }
 }
@@ -266,6 +304,10 @@ export function renderPropertyPanel(container, getOptions, getIndex, onChange) {
           onchange: e => commit({ filterValue: e.target.value }),
         }) : null,
         valueList,
+        // 2.37.0: the conditions after the first (from a recipe script's "only where … and … or …")
+        o.filterMore.length ? h('span', { class: 'prop-filter-more' },
+          o.filterMore.map(c => `${c.join === 'or' ? 'OR' : 'AND'} ${c.name} ${(FILTER_OPS[c.op] || FILTER_OPS.has).label}${(FILTER_OPS[c.op] || FILTER_OPS.has).needsValue ? ` “${c.value}”` : ''}`).join(' '),
+          ' ', h('button', { type: 'button', class: 'link', title: t('Keep only the first condition'), onclick: () => commit({ filterMore: [] }) }, t('remove'))) : null,
         // the preferred language of multi-language values, for the filter, labels and colours
         langs.length ? h('label', { class: 'field' }, t('Language'), h('select', { onchange: e => commit({ lang: e.target.value }) },
           h('option', { value: '', selected: !o.lang }, t('any')),

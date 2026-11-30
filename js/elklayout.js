@@ -3,7 +3,7 @@
 // The result is drawn by viewsvg.js, like stored views, so nothing is sent to
 // a server. ELK runs in a Web Worker (vendor/elk/elk-worker.min.js).
 
-import { wrap } from './viewsvg.js';
+import { relLabelBox, wrap } from './viewsvg.js';
 import { t as tr } from './i18n.js';
 
 let elk = null;
@@ -406,8 +406,9 @@ const HUB_DEGREE = 5;
  */
 export async function layoutElements({
   elements, relationships, direction = 'TB', focus = new Set(), extraLabel = false, nesting = null, prefs = null, hints = null,
-  notes = [], lines = [],
+  notes = [], lines = [], relLabels = true,
 }) {
+  // relLabels (2.37.0): false when the names of relationships are not drawn (Layout tab): no room is kept for them
   // notes (CM-14): [{ key: "n<ref>", w, h, label, style }] of the view an editable copy was made of;
   // lines: [{ key: "l<ref>", from, to, style }] between notes and elements ("e<id>") or notes
   // hints (LV-6): node id -> {x, y} (absolute top-left) of a manually arranged diagram
@@ -527,13 +528,15 @@ export async function layoutElements({
   const edges = logical.map(l => {
     const reversed = REVERSED.has(l.rel.type);
     const lsrc = reversed ? l.to : l.from, ltgt = reversed ? l.from : l.to;
-    const labelText = l.half === 'first' ? '' : l.rel.name || '';
-    meta.set(l.id, { ...l, reversed });
+    const labelText = !relLabels || l.half === 'first' ? '' : (l.rel.name || '').trim();
+    // 2.37.0: measured in the drawing's font and wrapped, so that the room kept is the room the name takes
+    const box = labelText ? relLabelBox(labelText) : null;
+    meta.set(l.id, { ...l, reversed, labelLines: box?.lines });
     return {
       id: l.id,
       sources: [portFor(lsrc, l.rel, true)],
       targets: [portFor(ltgt, l.rel, false)],
-      labels: labelText ? [{ id: `${l.id}l`, text: labelText, width: Math.min(160, labelText.length * 5.6 + 6), height: 12 }] : [],
+      labels: box ? [{ id: `${l.id}l`, text: labelText, width: box.w, height: box.h }] : [],
     };
   });
   // note lines: plain edges, no ports, no labels
@@ -584,7 +587,7 @@ export async function layoutElements({
       points,
       curve: prefs?.routing === 'SPLINES', // bend points are Bézier control points
       half: m.half,
-      labelAt: label && label.x != null ? { x: label.x, y: label.y, w: label.width, h: label.height } : null,
+      labelAt: label && label.x != null ? { x: label.x, y: label.y, w: label.width, h: label.height, lines: m.labelLines } : null,
     });
   }
   return { nodes, connections, nestedCount: nesting?.nestedRelIds.size || 0, hiddenCount: nesting?.ancestorEdgeIds.size || 0 };

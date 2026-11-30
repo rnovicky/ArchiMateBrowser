@@ -309,7 +309,7 @@ export async function layoutGenerated(args, { keepView = false, doc = state.doc 
   try {
     const base = await layoutElements({
       elements, relationships, focus, direction: settings.plantumlDirection, extraLabel: !!deco.extraLabel, nesting,
-      prefs: state.layoutPrefs, hints: manual.hints, notes, lines,
+      prefs: state.layoutPrefs, hints: manual.hints, notes, lines, relLabels: !settings.hideRelLabels,
     });
     if (seq !== doc.layoutSeq) return; // a newer diagram was requested for this tab meanwhile
     doc.gen = { args, base, key, manual, undo: prev?.undo || [] };
@@ -829,10 +829,17 @@ export function inDiagram(id) {
   return def.kind === 'explore' ? def.ids.includes(id) : shownIds().has(id);
 }
 
-/** 2.32.0: the names of relationships drawn or not, in every open diagram at once (no new layout). */
+/**
+ * 2.32.0: the names of relationships drawn or not, in every open diagram at once. 2.37.0: a generated diagram is laid
+ * out again, without room for the names when they are hidden; a stored view keeps its drawing.
+ */
 export function setRelLabelsHidden(hidden) {
+  if (!!settings.hideRelLabels === !!hidden) return;
   saveSettings({ hideRelLabels: !!hidden });
-  for (const d of state.docs) d.layout?.svg.toggleAttribute('data-hide-rel-labels', !!hidden);
+  for (const d of state.docs) {
+    d.layout?.svg.toggleAttribute('data-hide-rel-labels', !!hidden);
+    if (d.gen?.args && d.diagramDef?.kind !== 'view') layoutGenerated(d.gen.args, { keepView: true, doc: d });
+  }
 }
 
 /** "Clear diagram": an empty diagram to add elements to (← Back restores the previous one). */

@@ -1425,4 +1425,8 @@ export const CS = {
   'Recipe script “{name}”: {n} diagram(s) deleted.': 'Skript receptů „{name}“: smazáno {n} diagram(ů).',
   'Delete all diagrams of its script…': 'Smazat všechny diagramy jeho skriptu…',
   'Delete every recipe the recipe script that made this one made, e.g. after running a wrong script': 'Smazat všechny recepty skriptu, který vytvořil tento recept, např. po spuštění chybného skriptu',
+  // 2.37.0
+  'A new folder at the top of the folder tree': 'Nová složka na nejvyšší úrovni stromu složek',
+  'Keep only the first condition': 'Ponechat jen první podmínku',
+  'remove': 'odebrat',
 };
