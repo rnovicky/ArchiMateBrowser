@@ -266,10 +266,13 @@ export function openRecipeScript({ text = null, line = null } = {}) {
   // 2.34.0 (API 3.25.0): the scripts kept with the model, each as its last run left it
   const kept = h('select', { class: 'script-kept', 'aria-label': t('Kept scripts'), hidden: !canEditScripts(),
     title: t('Every run keeps the script with the model; open one to change it and run it again') });
+  let keptList = [];
   const loadKept = async () => {
     if (!canEditScripts()) return;
     try {
       const list = await api.recipeScripts.list(modelId);
+      keptList = list;
+      forgetButton.disabled = !list.some(x => x.stored);
       kept.replaceChildren(h('option', { value: '' }, list.length ? t('Open a kept script…') : t('No kept scripts yet')),
         ...list.map(x => h('option', { value: x.id ?? '', disabled: !x.stored },
           !x.stored ? t('{name} (text not kept)', { name: x.name }) : x.live ? t('{name} (live template)', { name: x.name })
@@ -290,6 +293,19 @@ export function openRecipeScript({ text = null, line = null } = {}) {
       report = null; syncButtons();
       loadKept();
     }
+  });
+  // 2.38.0: forget a kept script without deleting its diagrams (or one that made none, a live template)
+  const forgetButton = h('button', { type: 'button', 'data-script': 'forget', hidden: !(canEditScripts() && canRun()), disabled: true,
+    title: t('Forget the kept text of the script of this name; the diagrams it made stay') },
+  t('Forget the script…'));
+  forgetButton.addEventListener('click', async () => {
+    const name = report?.script || scriptName(ed.editor.value);
+    const entry = name && keptList.find(x => x.name === name && x.stored);
+    if (!entry) {
+      status(name ? t('The script “{name}” has no kept text.', { name }) : t('The script has no script line: it has no name, so it made no recipes.'), true);
+      return;
+    }
+    if (await forgetScript(s, entry)) loadKept();
   });
   kept.addEventListener('change', async () => {
     const id = kept.value;
@@ -315,10 +331,11 @@ export function openRecipeScript({ text = null, line = null } = {}) {
     h('h2', { id: 'script-title' }, t('Recipe script: {model}', { model: s.model.name })),
     h('p', { id: 'script-help', class: 'muted' },
       t('A script makes the recipes of many diagrams at once, e.g. one for each business service with a property. Check shows what it would make; nothing changes until Create / update.') + ' ',
+      h('button', { type: 'button', class: 'link', 'data-script': 'help', onclick: () => openScriptHelp() }, t('Quick help')), ' · ',
       h('a', { href: LANGUAGE_URL, target: '_blank', rel: 'noopener' }, t('The language')), ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => { ed.setText(EXAMPLE); ed.editor.focus(); } }, t('Example')),
       ' · ', h('kbd', {}, 'Ctrl+Enter'), ' ', t('checks')),
-    h('div', { class: 'script-top' }, deleteButton, kept),
+    h('div', { class: 'script-top' }, deleteButton, forgetButton, kept),
     ed.box,
     h('div', { class: 'script-actions' }, checkButton, runButton, liveButton, obsoleteLabel,
       h('span', { class: 'grow' }),
@@ -466,6 +483,7 @@ function editRecipe(s, view, answer, { detach }) {
     head,
     h('p', { id: 'script-help', class: 'muted' },
       t('What the recipe draws, its filters and options, as script lines. Check shows what saving would change; the recipe keeps its place and links.') + ' ',
+      h('button', { type: 'button', class: 'link', onclick: () => openScriptHelp() }, t('Quick help')), ' · ',
       h('a', { href: LANGUAGE_URL, target: '_blank', rel: 'noopener' }, t('The language')), ' · ',
       h('kbd', {}, 'Ctrl+Enter'), ' ', t('checks')),
     note,
@@ -519,6 +537,87 @@ export async function deleteScriptRecipes(s, name) {
     const r = await api.recipeScripts.deleteRecipes(s.id, name, { forget: forget.checked });
     await afterWrite(s);
     status(t('Recipe script “{name}”: {n} diagram(s) deleted.', { name, n: r.deleted.length }));
+    return true;
+  } catch (e) { status(errorMessage(e), true); return false; }
+}
+
+// ================================================================ quick help (2.38.0)
+
+const HELP = () => [
+  [t('The shape'), [
+    ['script "Name"', t('Required, once: the name ties the recipes to the script, so that a later run finds them')],
+    ['defaults', t('Optional, before the first diagram: the options under it apply to every diagram')],
+    ['diagram "Name"', t('One diagram; under it what it shows (one line) and its options')],
+    ['for each <selection>', t('One diagram for each element the selection matches; diagram blocks under it')],
+    ['# …', t('A comment (# and a space); #id-… names an element by its identifier')],
+  ]],
+  [t('What a diagram shows'), [
+    ['neighbourhood [of …] [depth 0–3] [incoming|outgoing|both]', t('The elements within depth steps; lines incoming / outgoing all|none|<types> under it')],
+    ['impact [of …] [depth 1–10] [via <types>]', t('What a change of them affects')],
+    ['dependencies [of …] [depth 1–10] [via <types>]', t('What they depend on')],
+    ['elements "A", "B", it', t('These elements and the relationships among them')],
+    ['paths [from …] to "B"', t('The shortest paths between two elements')],
+    ['all <Type> · layer <layer> · folder "A/B"', t('Every element of a type, of a layer, filed in a folder')],
+    ['relationships <RelType> · whole model', t('The ends of every relationship of a type; every element')],
+  ]],
+  [t('Elements and selections'), [
+    ['"ERP" · ApplicationComponent "ERP" · #id-… · it', t('By name, by type and name, by identifier; it: the current element of for each')],
+    ['all BusinessService where @Status = "XY"', t('Every element a selection matches, in one diagram')],
+    ['BusinessService, Node in folder "A/B" in layer business', t('A selection: types (or element), in folder, in layer')],
+    ['where @Owner = "Sales" and not (@Retired or name contains "old")', t('Conditions: @P, = != contains, name, type; and, or, not, brackets')],
+    ['… max 300', t('More than 50 elements need max (at most 1000)')],
+  ]],
+  [t('Options'), [
+    ['hide Junction, Association, layer motivation', t('Types and layers left out; hide Flow from Node to Node: a rule')],
+    ['show only ApplicationComponent, Serving', t('Only these types')],
+    ['viewpoint "Application Cooperation"', t('A viewpoint filter')],
+    ['only where @Status = "Live" and @Owner or not @Cost', t('The property filter (and binds tighter than or, no brackets)')],
+    ['label @Owner · colour by @Lifecycle · language cs', t('A property in the boxes, colours by a property, the language of names')],
+    ['nesting on [with assignment] · nesting groupings', t('Boxes in boxes')],
+    ['layout compact|balanced|readable · lines orthogonal|polyline|splines', t('The layout')],
+    ['bundle on|off · spacing 1.2 · effort 10', t('Fine-tuning the layout')],
+    ['documentation "For {@Owner}"', t('The recipe’s documentation')],
+  ]],
+  [t('Placeholders in names'), [
+    ['{name} · {type} · {id} · {xmi}', t('The element of for each: its name, type, id, identifier')],
+    ['{@Owner} · {@\'Go live\'} · {@Owner or n/a}', t('A property’s value; the text after or when it has none')],
+  ]],
+];
+
+/** The script language in short, with the editor's keys; the full description is LANGUAGE_URL. */
+export function openScriptHelp() {
+  $('#script-help-dialog')?.remove();
+  const dialog = h('dialog', { id: 'script-help-dialog', class: 'help-dialog', 'aria-labelledby': 'script-help-title' },
+    h('h2', { id: 'script-help-title' }, t('Recipe scripts: quick help')),
+    h('p', {}, t('One statement per line; what belongs to a statement is indented under it. Keywords in any case, names and values in quotes.'), ' ',
+      h('a', { href: LANGUAGE_URL, target: '_blank', rel: 'noopener' }, t('The whole language'))),
+    HELP().flatMap(([title, rows]) => [h('h3', {}, title),
+      h('table', { class: 'help-table' }, rows.map(([code, what]) => h('tr', {}, h('td', {}, h('code', {}, code)), h('td', {}, what))))]),
+    h('h3', {}, t('Keys')),
+    h('ul', {},
+      h('li', {}, h('kbd', {}, 'Ctrl+Enter'), ' ', t('checks the script')),
+      h('li', {}, h('kbd', {}, 'Ctrl+Space'), ' ', t('offers words to complete; Enter or Tab takes one')),
+      h('li', {}, h('kbd', {}, 'Tab'), ' ', t('indents by two spaces'))),
+    h('pre', {}, EXAMPLE),
+    h('div', { class: 'dialog-actions' }, h('button', { type: 'button', onclick: () => dialog.close() }, t('Close'))));
+  document.body.append(dialog); // over the script dialog, which stays open
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.showModal();
+}
+
+/**
+ * 2.38.0: forget a kept script (`entry` of the list: id, name, recipes, live), after a confirmation. Its diagrams stay;
+ * a run of the script keeps its text again. Resolves true when forgotten.
+ */
+export async function forgetScript(s, entry) {
+  const question = entry.live ? t('Delete the live template “{name}”? It made no views; only its script goes.', { name: entry.name })
+    : entry.recipes ? t('Forget the kept script “{name}”? Its {n} diagram(s) stay; a run of the script keeps it again.', { name: entry.name, n: entry.recipes })
+      : t('Forget the kept script “{name}”? It made no diagrams.', { name: entry.name });
+  if (!await askConfirm(question, entry.live ? t('Delete') : t('Forget'))) return false;
+  try {
+    await api.recipeScripts.remove(s.id, entry.id);
+    await afterWrite(s, { views: false });
+    status(t('Recipe script “{name}” forgotten.', { name: entry.name }));
     return true;
   } catch (e) { status(errorMessage(e), true); return false; }
 }

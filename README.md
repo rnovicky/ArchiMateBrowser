@@ -255,6 +255,10 @@ delete) are not shown.
 
 ### Model tree (left pane)
 
+The model heads the tree section (2.38.0): its name stays in sight however
+far the tree is scrolled; a click shows its details, a right-click or ⋯ its
+menu. Below it:
+
 ```
 🗂 <Model>                              → model attributes, counts per layer, properties, metadata
  ├ 📁 Folders                           ← GET /organizations (only if the model has an <organizations> tree); right-click: the whole model
@@ -1374,6 +1378,12 @@ with 🔁: opened, it lists the diagrams its script makes from the model as it
 is now, and choosing one draws it. New elements that match appear without a
 run. Its menu has *Open its script…* (to change it and keep it again) and
 *Delete live template…*. Keeping and deleting need a key that may write.
+Each template shows how many diagrams it makes now, and *Views* counts the
+templates too (2.38.0, API 3.30.0).
+
+*Forget the script…* in the script dialog (2.38.0) forgets the kept text of
+the script in the editor; the diagrams it made stay. *Quick help* in the
+script dialogs sums up the language and the editor's keys.
 
 ### The script editor (2.35.0)
 
@@ -1579,6 +1589,29 @@ Where an item has several values of the property, for example one per
 language, *equals* and *contains* hold when one of them matches.
 These run client-side over elements, relationships and views; the API's
 search only covers names and documentation. Example: `@domain=finance`.
+
+**Selections** (2.38.0, API 3.30.0): the search box also takes the
+selections of recipe scripts, what follows `for each`:
+`ApplicationComponent in folder "Application/ERP" where @Owner = "Finance"
+and not @Retired`. Text that starts like a selection is one: an element type
+as it is spelt (`BusinessService`; in lower case it is text), `element`,
+`where`, `in folder`, `in layer`, a condition (`name contains "Pay"`,
+`type != Node`, `not @Cost`, a bracket) or a property condition with a value
+in quotes. A selection finds elements only, by name. When it cannot be read,
+the results say what is wrong, with *Search the text … instead*.
+
+**Suggestions and history** (2.38.0): as you type, a list under the box
+offers earlier searches, the words of a selection, property names after `@`,
+a property's values after `@Name =`, folder paths after `in folder`, and for
+plain text the elements and views whose names match. ↓ ↑ choose, *Enter* or
+*Tab* takes one, *Esc* closes the list; on an empty box ↓ lists the last
+searches (30 are kept in this browser). The **?** next to the box opens a
+quick help with examples.
+
+**A property's value** in the details (2.38.0) has a copy button and a menu
+(⋯ or right-click): copy it, find the items with the value or the property,
+filter the diagrams by it, the property's own menu, and *Format as* plain
+text, JSON or XML (kept per property name).
 
 ### Basket and shareable diagram links
 

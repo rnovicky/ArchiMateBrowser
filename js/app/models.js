@@ -10,6 +10,8 @@ import { APP_VERSION } from '../version.js';
 import { menuItems, moveInMenu } from '../menu.js';
 import { prettyType } from '../archimate.js';
 import { PropertyOptions, describeConditions, parsePropertySearch, searchConditions, searchParams } from '../properties.js';
+import { looksLikeSelection } from '../selection.js';
+import { rememberSearch } from './searchbox.js';
 import { loadBasket, updateBasket } from './basket.js';
 import { link, renderDetails } from './details.js';
 import { resetDiagram, treeDragData } from './diagram.js';
@@ -67,6 +69,7 @@ export async function loadModels() {
   fillModelSelect(models);
   if (!models.length) {
     state.store = null;
+    showTreeModel(null);
     updateModelButtons();
     status(t('The API contains no models.'));
     $('#tree').replaceChildren(h('div', { class: 'placeholder' }, h('p', {}, t('No models yet.')),
@@ -148,6 +151,7 @@ export async function openModel(model, hash = {}) {
   const signal = startJob('model'); // EN-2: another model chosen meanwhile cancels this one
   status(t('Loading {name}…', { name: model.name }));
   $('#tree').replaceChildren(h('div', { class: 'placeholder' }, t('Loading model…')));
+  showTreeModel(null);
   const store = new ModelStore(model);
   try {
     await store.load(msg => { if (!signal.aborted) status(msg); }, { signal });
@@ -202,6 +206,7 @@ export async function openModel(model, hash = {}) {
     },
   });
   tree.setRoots(buildTree(store));
+  showTreeModel(store);
   status(t('{elements} elements · {relationships} relationships · {views} views', { elements: store.stats.elements.total, relationships: store.stats.relationships.total, views: store.stats.views.total }));
   // Property options on a property this model does not have: a filter would leave every diagram
   // empty, a label or colours would show nothing. Each such option is removed.
@@ -267,6 +272,43 @@ export function selectType(type) {
   renderDetails(state.selection);
 }
 
+// ================================================================ the model at the head of the tree (2.38.0)
+
+/**
+ * The model's row is the head of the tree section instead of "Model tree", so it stays in sight however far the
+ * tree is scrolled: a click shows its details, a right-click or ⋯ its menu. (The tree keeps the model as its root,
+ * hidden, so that paths to its items stay as they are.)
+ */
+export function showTreeModel(store) {
+  const m = store?.model;
+  $('#tree-model-name').textContent = m ? m.name : t('No model');
+  $('#tree-model-version').textContent = m?.version ? `v${m.version}` : '';
+  $('#tree-model').disabled = !m;
+  $('#btn-tree-model-menu').hidden = !m;
+}
+
+function treeModelMenu(at) {
+  const s = state.store;
+  if (s) openTreeMenu({ kind: 'model', id: s.id }, null, at, $('#tree-model'));
+}
+
+export function initTreeModel() {
+  const head = $('#tree-model');
+  head.addEventListener('click', () => { if (state.store) select('model', state.store.id); });
+  head.addEventListener('contextmenu', e => { if (!state.store) return; e.preventDefault(); treeModelMenu({ x: e.clientX, y: e.clientY }); });
+  head.addEventListener('keydown', e => {
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const r = head.getBoundingClientRect();
+      treeModelMenu({ x: r.left + 12, y: r.bottom });
+    }
+  });
+  $('#btn-tree-model-menu').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    treeModelMenu({ x: r.left, y: r.bottom });
+  });
+}
+
 // ================================================================ search
 
 export const SEARCH_PAGE = 50;
@@ -289,9 +331,10 @@ export function closeSearch() {
   searchTree?.setRoots([]);
 }
 
-export async function runSearch(q, { showPane = true } = {}) {
+export async function runSearch(q, { showPane = true, asText = false, noSelection = false } = {}) {
   if (!state.store || !q.trim()) return;
   const store = state.store;
+  rememberSearch(q); // 2.38.0: the search history
   const box = $('#search-results');
   box.hidden = false;
   if (box.classList.contains('collapsed')) setSectionCollapsed(box, false); // new results are shown
@@ -303,6 +346,7 @@ export async function runSearch(q, { showPane = true } = {}) {
     onSelect: d => {
       if (d.kind === 'results') return; // a group heading (its menu acts on all results)
       if (d.kind === 'more') { moreResults(d.what); return; }
+      if (d.kind === 'astext') { runSearch(d.q, { asText: true }); return; }
       if (state.marked.size) markElements([], 'set');
       select(d.kind, d.id, { reveal: false });
     },
@@ -312,8 +356,15 @@ export async function runSearch(q, { showPane = true } = {}) {
   });
   searchTree.setRoots([{ label: t('Searching…'), muted: true }]);
 
+  // 2.38.0 (API 3.30.0): a selection of the recipe-script language ("BusinessService where @Owner = "Sales"")
+  const selection = !asText && !noSelection && looksLikeSelection(q);
+  if (selection && !isOffline() && (!state.apiVersion || olderThan(state.apiVersion, '3.30.0'))) {
+    searchTree.setRoots([{ label: t('Searches with a selection need API 3.30.0.'), muted: true },
+      { icon: '🔤', label: t('Search the text “{query}” instead', { query: q.trim() }), data: { kind: 'astext', q } }]);
+    return;
+  }
   // a property search, "@name=value", also several conditions with AND and OR (2.28.0, API 3.20.0)
-  const groups = parsePropertySearch(q);
+  const groups = selection || asText ? null : parsePropertySearch(q);
   const single = groups?.length === 1 && groups[0].length === 1 ? groups[0][0] : null;
   const property = single || (groups && { describeFilter: () => describeConditions(groups) });
   if (groups && !single && (!state.apiVersion || olderThan(state.apiVersion, '3.20.0'))) {
@@ -322,7 +373,7 @@ export async function runSearch(q, { showPane = true } = {}) {
     return;
   }
   const params = {
-    ...(single ? searchParams(single) : groups ? { properties: searchConditions(groups) } : { q: q.trim() }),
+    ...(selection ? { select: q.trim() } : single ? searchParams(single) : groups ? { properties: searchConditions(groups) } : { q: q.trim() }),
     kinds: SEARCH_KINDS.join(','), limit: SEARCH_PAGE,
   };
   const signal = startJob('search'); // EN-2: a newer search cancels this one
@@ -330,13 +381,15 @@ export async function runSearch(q, { showPane = true } = {}) {
     const res = await api.search(store.id, params, { signal });
     await cacheHits(store, res, signal);
     if (signal.aborted || state.store !== store) return;
-    searchShown = { q, params, property, modelId: store.id, groups: Object.fromEntries(SEARCH_KINDS.map(k => [k, { items: res[k].items, total: res[k].total }])) };
+    searchShown = { q, params, property, selection, modelId: store.id, groups: Object.fromEntries(SEARCH_KINDS.map(k => [k, { items: res[k].items, total: res[k].total }])) };
     drawSearch();
   } catch (e) {
     if (isAbort(e) || signal.aborted || state.store !== store) return;
-    $('#search-title').textContent = t('Search: “{query}”', { query: q });
+    $('#search-title').textContent = selection ? t('Selection: “{query}”', { query: q }) : t('Search: “{query}”', { query: q });
     searchTree.setRoots([]);
-    searchTree.root.replaceChildren(h('li', {}, errorBox(e, () => runSearch(q), { compact: true })));
+    searchTree.root.replaceChildren(h('li', {}, errorBox(e, () => runSearch(q, { asText }), { compact: true })),
+      ...(selection ? [h('li', {}, h('button', { type: 'button', class: 'link', onclick: () => runSearch(q, { asText: true }) },
+        t('Search the text “{query}” instead', { query: q.trim() })))] : []));
   }
 }
 
@@ -368,7 +421,7 @@ export async function moreResults(kind) {
 
 /** Draw the search shown: a heading per kind with its total, the hits, and "Show more" while there are more. */
 export function drawSearch(expand = null) {
-  const { q, property, groups } = searchShown;
+  const { q, property, selection, groups } = searchShown;
   const s = state.store;
   // where the text was found, when not in the name; a property search has no text
   const where = hit => (hit.match?.rank === 5 ? t('in a property') : hit.match?.rank === 6 ? t('in the documentation') : undefined);
@@ -379,7 +432,8 @@ export function drawSearch(expand = null) {
   };
   const total = SEARCH_KINDS.reduce((n, k) => n + groups[k].total, 0);
   const shown = SEARCH_KINDS.reduce((n, k) => n + groups[k].items.length, 0);
-  $('#search-title').textContent = property ? t('Property search: {filter} — {n} hits', { filter: property.describeFilter(), n: total })
+  $('#search-title').textContent = selection ? t('Selection: “{query}” — {n} elements', { query: q.trim(), n: total })
+    : property ? t('Property search: {filter} — {n} hits', { filter: property.describeFilter(), n: total })
     : total > shown ? t('Search: “{query}” — first {n} of {total} hits', { query: q, n: shown, total })
     : t('Search: “{query}” — {n} hits', { query: q, n: shown });
   const few = groups.elements.items.length < 20;
@@ -388,7 +442,10 @@ export function drawSearch(expand = null) {
     const more = rest > 0 ? [{ icon: '…', label: t('Show {n} more of {total}', { n: Math.min(rest, SEARCH_PAGE), total: g.total }), data: { kind: 'more', what: kind } }] : [];
     return { key: `s:${kind}`, icon, label, sub: String(g.total), children: [...specs[kind], ...more], expanded: expanded || expand === kind, data: resultsData(kind, specs[kind]) };
   };
-  searchTree.setRoots([
+  // a selection finds elements only; one word (a type) may have been meant as text
+  const instead = selection && /^\S+$/.test(q.trim())
+    ? [{ icon: '🔤', label: t('Search the text “{query}” instead', { query: q.trim() }), muted: true, data: { kind: 'astext', q } }] : [];
+  searchTree.setRoots(selection ? [group('elements', '◧', t('Elements'), true), ...instead] : [
     group('elements', '◧', t('Elements'), true),
     group('relationships', '⇢', t('Relationships'), groups.relationships.items.length > 0 && few),
     group('views', '🖼', t('Views'), groups.views.items.length > 0 && few),

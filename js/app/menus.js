@@ -530,7 +530,7 @@ export function selectInfo(sel) {
 export function findWithProperty(name, value) {
   const q = value === undefined ? `@${name}` : `@${name}=${value}`;
   $('#search-input').value = q;
-  runSearch(q);
+  runSearch(q, { noSelection: true }); // a value with quotes or "and" is still a value
 }
 
 /** The entry that removes the diagrams' property filter, when there is one. */

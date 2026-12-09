@@ -3687,4 +3687,136 @@ describe('smoke', () => {
     await waitFor(() => svg() && !svg().hasAttribute('data-hide-rel-labels') && Math.abs(area() - before) < 1, { what: 'as before', timeout: 20000 });
     assert.deepEqual(app.errors, []);
   });
+
+  // 2.38.0: selections in the search box, suggestions, history and help; the model at the head of the tree; the
+  // properties' tools; live templates counted; forgetting a script
+  test('2.38.0: a selection in the search box finds elements; suggestions complete it; the history keeps it', async () => {
+    const app = await openApp(`#model=${M}`);
+    const box = app.$('#search-input');
+    box.focus();
+    box.value = 'BusinessActor where @own';
+    box.dispatchEvent(new app.win.Event('input', { bubbles: true }));
+    const option = await waitFor(() => app.$$('#search-suggest li[role=option]').find(li => li.textContent.includes('@owner')), { what: 'the property offered' });
+    option.dispatchEvent(new app.win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    assert.equal(box.value, 'BusinessActor where @owner ');
+    box.value += '= ';
+    box.dispatchEvent(new app.win.Event('input', { bubbles: true }));
+    await waitFor(() => app.$$('#search-suggest li[role=option]').some(li => li.textContent === '⌨"Sales"'), { what: 'its values' });
+    box.value = 'BusinessActor where @owner = "Sales"';
+    app.$('#search-form').requestSubmit();
+    await waitFor(() => /^Selection: “BusinessActor where @owner = "Sales"” — 1 elements$/.test(app.$('#search-title').textContent), { what: 'the selection found' });
+    assert.ok(app.$$('#search-tree .tree-label').some(l => l.textContent === 'Customer'));
+    assert.ok(!app.$$('#search-tree .tree-label').some(l => l.textContent === 'Relationships'), 'elements only');
+    assert.equal(JSON.parse(app.win.localStorage.getItem('archixmi-search-history'))[0], 'BusinessActor where @owner = "Sales"');
+    // one word that is a type: a selection, with the text search offered instead
+    box.value = 'BusinessActor';
+    app.$('#search-form').requestSubmit();
+    const instead = await waitFor(() => app.$$('#search-tree .tree-label').find(l => l.textContent === 'Search the text “BusinessActor” instead'), { what: 'the text offered' });
+    instead.click();
+    await waitFor(() => /^Search: “BusinessActor”/.test(app.$('#search-title').textContent), { what: 'searched as text' });
+    // a selection the API cannot read says why
+    box.value = 'BusinessActor where @ownr';
+    app.$('#search-form').requestSubmit();
+    await waitFor(() => /did you mean owner/.test(app.$('#search-tree').textContent), { what: 'the problem' });
+    assert.ok(app.$$('#search-tree button').some(b => b.textContent === 'Search the text “BusinessActor where @ownr” instead'));
+    // the empty box offers the history
+    box.value = '';
+    box.dispatchEvent(new app.win.Event('input', { bubbles: true }));
+    await waitFor(() => app.$$('#search-suggest li[role=option]').some(li => li.textContent.includes('BusinessActor where @owner = "Sales"')), { what: 'the history' });
+    assert.ok(app.$$('#search-suggest li[role=option]').some(li => li.textContent.includes('Clear the search history')));
+    // the quick help, whose examples run
+    app.$('#btn-search-help').click();
+    const help = await waitFor(() => app.$('#search-help-dialog[open]'), { what: 'the help' });
+    [...help.querySelectorAll('.help-example')].find(b => b.textContent === 'BusinessService').click();
+    await waitFor(() => /^Selection: “BusinessService”/.test(app.$('#search-title').textContent), { what: 'the example run' });
+    assert.ok(!app.$('#search-help-dialog'));
+    assert.deepEqual(app.errors, []);
+  });
+
+  test('2.38.0: the model heads the tree and has its menu there; its own row is not shown', async () => {
+    const app = await openApp(`#model=${M}`);
+    const head = app.$('#tree-model');
+    assert.equal(app.$('#tree-model-name').textContent, 'Fixture Model');
+    assert.ok(!head.disabled);
+    assert.equal(app.treeRow('Fixture Model').offsetParent, null, 'the root row is hidden');
+    assert.ok(app.treeRow('Elements').offsetParent, 'its children are shown');
+    app.ctx(head);
+    await waitFor(() => app.menu()?.includes('Details and statistics'), { what: 'the model menu' });
+    app.doc.dispatchEvent(new app.win.KeyboardEvent('keydown', { key: 'Escape' }));
+    head.click();
+    await waitFor(() => /Elements per layer/i.test(app.$('#details').textContent), { what: 'the model details' });
+    assert.deepEqual(app.errors, []);
+  });
+
+  test('2.38.0: a property value: copy, find and filter by it, format it', async () => {
+    const app = await openApp(`#model=${M}&element=id-e1`);
+    const row = await waitFor(() => app.$$('#details .props-table tr').find(tr => tr.querySelector('th')?.textContent === 'owner'), { what: 'the property' });
+    assert.ok(row.querySelector('.prop-tools button'), 'the copy button');
+    app.ctx(row);
+    await waitFor(() => app.menu()?.includes('Copy the value'), { what: 'the menu' });
+    for (const label of ['Copy as “name: value”', 'Find items with this value', 'Find items with this property', 'Only elements where owner = “Sales”', 'Format as']) {
+      assert.ok(app.menu().some(m => m.startsWith(label)), label);
+    }
+    app.clickMenu('Find items with this value');
+    await waitFor(() => /^Property search: owner/.test(app.$('#search-title').textContent), { what: 'the search' });
+    // Format as JSON: "Sales" is not JSON, and says so; the choice is kept for the property
+    const again = () => app.$$('#details .props-table tr').find(tr => tr.querySelector('th')?.textContent === 'owner');
+    app.ctx(await waitFor(again, { what: 'the property again' }));
+    await waitFor(() => app.menu()?.some(m => m.startsWith('Format as')), { what: 'the menu again' });
+    app.clickMenu('Format as');
+    await waitFor(() => app.menu()?.some(m => m.startsWith('JSON')), { what: 'the formats' });
+    app.clickMenu('JSON');
+    await waitFor(() => /Not JSON/.test(again()?.textContent || ''), { what: 'formatted' });
+    assert.deepEqual(JSON.parse(app.win.localStorage.getItem('archixmi-property-formats')), { owner: 'json' });
+    assert.deepEqual(app.errors, []);
+  });
+
+  test('2.38.0: live templates count under Views and show their diagrams; Forget the script… keeps the diagrams', async () => {
+    const base = `/api/v2/models/${M}`;
+    const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const live = 'script "Smoke count"\nfor each ApplicationComponent where @lifecycle\n  diagram "Count {name}"\n    neighbourhood depth 1\n';
+    const made = 'script "Smoke forget"\ndiagram "Forget me"\n  neighbourhood of "ERP" depth 1\n';
+    let ran = null;
+    try {
+      assert.equal((await post('/recipe-scripts', { script: live, live: true })).status, 200);
+      ran = await (await post('/recipe-scripts/run', { script: made })).json();
+      const app = await openApp(`#model=${M}`);
+      const views = await waitFor(() => app.treeRow('Views'), { what: 'Views' });
+      const total = (await (await fetch(`${base}/stats`)).json()).views.total;
+      assert.equal(views.querySelector('.tree-sub').textContent, String(total + 1), 'the template counts');
+      assert.match(views.title, /1 live templates \(3 diagrams now\)/);
+      views.querySelector('.tree-toggle').click();
+      const row = await waitFor(() => app.treeRow('Smoke count'), { what: 'the template' });
+      assert.equal(row.querySelector('.tree-sub').textContent, '3');
+      // forget a script that made a diagram: the diagram stays
+      app.$('#btn-recipe-script').click();
+      const dialog = await waitFor(() => app.$('#script-dialog[open] #script-text') && app.$('#script-dialog'), { what: 'the dialog' });
+      const editor = dialog.querySelector('#script-text');
+      editor.value = made;
+      editor.dispatchEvent(new app.win.Event('input', { bubbles: true }));
+      const forget = dialog.querySelector('[data-script=forget]');
+      await waitFor(() => !forget.disabled, { what: 'the kept scripts read' });
+      forget.click();
+      const confirm = await waitFor(() => app.$$('dialog[open]').find(d => /Forget the kept script “Smoke forget”\? Its 1 diagram\(s\) stay/.test(d.textContent)), { what: 'the question' });
+      [...confirm.querySelectorAll('button')].find(b => b.textContent === 'Forget').click();
+      await waitFor(() => /“Smoke forget” forgotten/.test(app.$('#status').textContent), { what: 'forgotten' });
+      const scripts = await (await fetch(`${base}/recipe-scripts`)).json();
+      const entry = scripts.find(x => x.name === 'Smoke forget');
+      assert.ok(entry && !entry.stored && entry.recipes === 1, 'the text gone, the diagram kept');
+      // the quick help of the script editor
+      dialog.querySelector('[data-script=help]').click();
+      const help = await waitFor(() => app.$('#script-help-dialog[open]'), { what: 'the help' });
+      assert.match(help.textContent, /for each <selection>/);
+      help.close();
+      dialog.close();
+      assert.deepEqual(app.errors, []);
+    } finally {
+      for (const x of (await (await fetch(`${base}/recipe-scripts`)).json()).filter(x => x.name.startsWith('Smoke ') && x.id)) {
+        await fetch(`${base}/recipe-scripts/${x.id}`, { method: 'DELETE' });
+      }
+      for (const v of (await (await fetch(`${base}/views?limit=200`)).json()).items.filter(v => v.script === 'Smoke forget')) {
+        await fetch(`${base}/views/${v.id}`, { method: 'DELETE', headers: ANY_VERSION });
+      }
+    }
+  });
 });

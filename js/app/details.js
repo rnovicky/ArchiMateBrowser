@@ -12,7 +12,8 @@ import * as graph from '../graph.js';
 import { actionButtons, actionContext } from './actions.js';
 import { layerElementIds, relTypeEndIds, relTypeList, updateBasket } from './basket.js';
 import { addToDiagram, canAddToDiagram, onDiagram, showOnDiagram, showView } from './diagram.js';
-import { findWithProperty, selectInfo } from './menus.js';
+import { copyText, findWithProperty, popupMenu, propertyMenuEntries, propertyValueMenuEntries, selectInfo } from './menus.js';
+import { FORMATS, detectFormat, formatValue } from '../propformat.js';
 import { historySection } from './history.js';
 import { linkStateList, openLinkDialog, selectType, updateFromLink } from './models.js';
 import { drillToView, renderDef } from './panels.js';
@@ -259,9 +260,72 @@ export function viewsShowingBox(kind, id, signal) {
   return box;
 }
 
-export function propsTable(props) {
+/**
+ * The properties of an item. 2.38.0: each value has a copy button and a menu (⋯, or a right-click on the row):
+ * copy, find the items with the value or the property, filter the diagrams by the value and the property's
+ * other uses (elements), and "Format as" plain text, JSON or XML; the format is kept per property name.
+ * `owner`: 'element', 'relationship', 'view', or null (the model's properties: copy and format only).
+ */
+export function propsTable(props, { owner = null } = {}) {
   if (!props?.length) return h('p', { class: 'muted' }, t('No properties.'));
-  return h('table', {}, props.map(p => h('tr', {}, h('th', {}, p.propertyDefinitionName || `#${p.propertyDefinitionId}`), h('td', {}, p.value, p.lang ? h('span', { class: 'muted' }, ` [${p.lang}]`) : ''))));
+  return h('table', { class: 'props-table' }, props.map(p => propRow(p, owner)));
+}
+
+const FORMAT_KEY = 'archixmi-property-formats';
+function propertyFormats() {
+  try { return JSON.parse(localStorage.getItem(FORMAT_KEY) || '{}') || {}; } catch { return {}; }
+}
+function setPropertyFormat(name, format) {
+  const all = propertyFormats();
+  if (format === 'plain') delete all[name]; else all[name] = format;
+  try { localStorage.setItem(FORMAT_KEY, JSON.stringify(all)); } catch { /* not kept */ }
+}
+
+const FORMAT_LABELS = () => ({ plain: t('Plain text'), json: 'JSON', xml: 'XML' });
+
+function propRow(p, owner) {
+  const name = p.propertyDefinitionName || `#${p.propertyDefinitionId}`;
+  const value = p.value ?? '';
+  const cell = h('td', { class: 'prop-value' });
+  const short = value.length > 40 ? `${value.slice(0, 40)}…` : value;
+  const entries = () => {
+    const current = propertyFormats()[name] || 'plain', detected = detectFormat(value);
+    const named = !!p.propertyDefinitionName;
+    const used = owner === 'element' && named && state.store?.propertyIndex.has(name);
+    return [
+      { label: t('Copy the value'), action: () => copyText(value, t('Value')) },
+      { label: t('Copy as “name: value”'), action: () => copyText(`${name}: ${value}`, t('Property')) },
+      ...(owner && named ? ['-',
+        { label: t('Find items with this value'), action: () => findWithProperty(name, value) },
+        { label: t('Find items with this property'), action: () => findWithProperty(name) },
+        ...(used ? propertyValueMenuEntries(name, value).slice(0, 2) : []),
+        ...(used ? [{ label: t('Property “{name}”', { name }), submenu: propertyMenuEntries(name) }] : []),
+      ] : []),
+      '-',
+      { label: t('Format as'), submenu: FORMATS.map(f => ({
+        label: `${f === current ? '✓ ' : ''}${FORMAT_LABELS()[f]}`, note: f === detected ? t('looks like it') : undefined,
+        action: () => { setPropertyFormat(name, f); draw(); },
+      })) },
+    ];
+  };
+  const openMenu = (at, from) => popupMenu(`${name} = “${short}”`, entries(), at, { returnFocus: from });
+  const draw = () => {
+    const format = propertyFormats()[name] || 'plain';
+    const tools = h('span', { class: 'prop-tools' },
+      h('button', { type: 'button', class: 'link', title: t('Copy the value'), 'aria-label': t('Copy the value of {name}', { name }),
+        onclick: () => copyText(value, t('Value')) }, '📋'),
+      h('button', { type: 'button', class: 'link', title: t('Copy, find, filter by it, format as…'), 'aria-label': t('More for {name}', { name }),
+        'aria-haspopup': 'menu', onclick: e => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.left, y: r.bottom }, e.currentTarget); } }, '⋯'));
+    const lang = p.lang ? h('span', { class: 'muted' }, ` [${p.lang}]`) : '';
+    if (format === 'plain') { cell.replaceChildren(tools, value, lang); return; }
+    const { text, error } = formatValue(value, format);
+    cell.replaceChildren(tools, error ? value : '', lang,
+      error ? h('div', { class: 'prop-format-note' }, t('Not {format}: {error}', { format: FORMAT_LABELS()[format], error }))
+        : h('pre', { class: 'prop-formatted' }, text));
+  };
+  draw();
+  return h('tr', { oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); openMenu({ x: e.clientX, y: e.clientY }, cell); } },
+    h('th', {}, name), cell);
 }
 
 export function kv(rows) {
@@ -343,7 +407,7 @@ export async function detailsContent(sel, signal) {
           docSection(e.documentation),
           h('h3', {}, t('Attributes')),
           kv([[t('ID'), e.id], [t('XMI identifier'), e.xmiIdentifier], [t('Type'), e.type]]),
-          h('h3', {}, t('Properties')), propsTable(e.properties),
+          h('h3', {}, t('Properties')), propsTable(e.properties, { owner: 'element' }),
           h('h3', {}, t('Views')), viewsShowingBox('element', e.id, signal),
         ] },
         { id: 'relationships', label: t('Relationships ({n})', { n: rels.outgoing.length + rels.incoming.length }), content: [
@@ -420,7 +484,7 @@ export async function detailsContent(sel, signal) {
             h('tr', {}, h('th', {}, t('Target')), h('td', {}, endpointLink(r.targetElementId, r.targetRelationshipId), onDiagramMark(r.targetElementId)))),
           h('h3', {}, t('Attributes')),
           kv([[t('ID'), r.id], [t('XMI identifier'), r.xmiIdentifier], [t('Type'), r.type], [t('Access type'), r.accessType], [t('Influence modifier'), r.influenceModifier], [t('Directed'), r.isDirected == null ? null : String(r.isDirected)]]),
-          h('h3', {}, t('Properties')), propsTable(r.properties),
+          h('h3', {}, t('Properties')), propsTable(r.properties, { owner: 'relationship' }),
           h('h3', {}, t('Views')), viewsShowingBox('relationship', r.id, signal),
         ] },
         { id: 'relationships', label: t('Relationships ({n})', { n: attached.length }), content: [
@@ -463,7 +527,7 @@ export async function detailsContent(sel, signal) {
             // 2.31.0: who made a created view or recipe, and when
             [t('Created by'), created ? v.createdBy || t('(unknown)') : null],
             [t('Created on'), created && v.createdAt ? new Date(v.createdAt + (v.createdAt.endsWith('Z') ? '' : 'Z')).toLocaleString() : null]]),
-          h('h3', {}, t('Properties')), propsTable(v.properties),
+          h('h3', {}, t('Properties')), propsTable(v.properties, { owner: 'view' }),
           h('h3', {}, t('Links to views')), linksBox,
           h('h3', {}, t('Linked from')), linkedFromBox,
         ] },

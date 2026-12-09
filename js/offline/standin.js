@@ -9,6 +9,7 @@
 import { OfflineModel, byKey, byName, casefold, elementSummary, page, relationshipSummary, sortedIds, viewSummary } from './model.js';
 import { HttpError, MAX_GRAPH_ELEMENTS, expansionCountsAnswer, impactAnswer, neighbourhoodAnswer, pathsAnswer, subgraphAnswer } from './graph.js';
 import { LAYER_TYPES } from './layers.js';
+import { SelectionError, evaluateSelection, findFolder, parseSelection } from '../selection.js';
 import { hierarchyAnswer, matrixAnswer, qualityAnswer } from './reports.js';
 
 const DEFAULT_PAGE_SIZE = 100, MAX_PAGE_SIZE = 1000, SEARCH_PAGE_SIZE = 50;
@@ -412,6 +413,7 @@ function search(m, _, q) {
   const text = (q.get('q') || '').trim();
   const filters = { elements: [], relationships: [], views: [] };
   const elementTypes = csv(q.get('elementTypes')), relationshipTypes = csv(q.get('relationshipTypes')), layers = csv(q.get('layers'));
+  if (q.get('select') != null) return selectSearch(m, q, kinds, p, elementTypes, layers, text, property);
   if (elementTypes.length) { const s = new Set(elementTypes); filters.elements.push(e => s.has(e.type)); }
   if (layers.length) { const s = new Set(layers.flatMap(l => LAYER_TYPES[l] || [])); filters.elements.push(e => s.has(e.type)); }
   if (relationshipTypes.length) { const s = new Set(relationshipTypes); filters.relationships.push(r => s.has(r.type)); }
@@ -433,6 +435,43 @@ function search(m, _, q) {
   if (csv(q.get('include')).includes('degree') && result.elements) {
     result.elements.items = result.elements.items.map(e => ({ ...e, degree: m.degree(e.id) }));
   }
+  return result;
+}
+
+/** API 3.30.0: `select`, a selection of the recipe-script language (search.py _select_elements). */
+function selectSearch(m, q, kinds, p, elementTypes, layers, text, property) {
+  if (text || property != null || q.get('properties') != null) {
+    throw new HttpError(422, 'select: cannot be combined with `q`, `property` or `properties`; put the conditions into the selection.', 'VALIDATION_ERROR');
+  }
+  const result = { query: q.get('q') || '', select: q.get('select') };
+  for (const kind of ['elements', 'relationships', 'views']) if (kinds.includes(kind)) result[kind] = { items: [], total: 0, limit: p.limit, offset: p.offset };
+  if (!kinds.includes('elements')) return result;
+  const folderTree = list => list.filter(OfflineModel.isFolder).map(f => ({ ...f, children: folderTree(f.children || []) }));
+  const roots = folderTree(m.snapshot.organizations);
+  let found;
+  try {
+    found = evaluateSelection(parseSelection(q.get('select')), {
+      elements: m.elementList,
+      propertyNames: [...m.definitions.values()].map(d => d.name).filter(Boolean),
+      values: name => {
+        const out = new Map();
+        for (const e of m.elementList) {
+          const vs = OfflineModel.props(e).filter(pv => m.definitionName(pv) === name).map(pv => pv.value ?? '');
+          if (vs.length) out.set(e.id, vs);
+        }
+        return out;
+      },
+      folderElements: tok => new Set(m.filedInOrder('elements', m.foldersBelow(findFolder(tok, roots).id))),
+    }, casefold);
+  } catch (e) {
+    if (!(e instanceof SelectionError)) throw e;
+    throw new HttpError(422, `select: column ${e.column}: ${e.message}`, 'VALIDATION_ERROR');
+  }
+  if (elementTypes.length) { const s = new Set(elementTypes); found = found.filter(e => s.has(e.type)); }
+  if (layers.length) { const s = new Set(layers.flatMap(l => LAYER_TYPES[l] || [])); found = found.filter(e => s.has(e.type)); }
+  let items = found.slice(p.offset, p.offset + p.limit).map(e => ({ ...structuredClone(e), match: { fields: [], rank: 0 } }));
+  if (csv(q.get('include')).includes('degree')) items = items.map(e => ({ ...e, degree: m.degree(e.id) }));
+  result.elements = { items, total: found.length, limit: p.limit, offset: p.offset };
   return result;
 }
 

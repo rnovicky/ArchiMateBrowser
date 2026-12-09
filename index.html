@@ -39,7 +39,8 @@
       </div>
     </div>
     <form id="search-form" class="search" role="search">
-      <input id="search-input" type="search" placeholder="Search…  or @property=value" aria-label="Search">
+      <input id="search-input" type="search" placeholder="Search…  @property=value  or a selection" aria-label="Search">
+      <button id="btn-search-help" type="button" class="search-help" aria-label="Search help" title="What the search box takes, with examples">?</button>
     </form>
     <button id="btn-palette" type="button" class="icon-button" aria-label="Commands" title="Commands: find an item and choose what to do with it, or run a command of the diagram (Ctrl+K)">⌘</button>
     <button id="btn-edit-mode" type="button" class="edit-switch" aria-pressed="false" hidden>✎ <span>Edit</span></button>
@@ -108,7 +109,8 @@
       <section class="side-section tree-section" data-section="tree" aria-label="Model tree">
         <div class="side-head">
           <button type="button" class="side-toggle" aria-expanded="true" aria-controls="tree" title="Collapse"></button>
-          <strong>Model tree</strong>
+          <button id="tree-model" type="button" class="tree-model ellipsis" disabled title="The model: click for its details, right-click for its menu"><span class="tree-model-icon" aria-hidden="true">🗂</span> <span id="tree-model-name">No model</span> <span id="tree-model-version" class="tree-sub"></span></button>
+          <button id="btn-tree-model-menu" type="button" class="link tree-model-menu" aria-label="Model menu" title="The model's menu" hidden>⋯</button>
         </div>
         <div id="tree" class="side-body"></div>
       </section>

@@ -96,3 +96,28 @@ describe('properties', () => {
     assert.deepEqual(PropertyOptions.decode('fa:cost.has.').filterMore, []);
   });
 });
+
+// 2.38.0: a property value shown formatted (js/propformat.js)
+import { detectFormat, formatValue } from '../../js/propformat.js';
+
+describe('property values formatted', () => {
+  test('tells JSON and XML from text', () => {
+    assert.equal(detectFormat('{"a": 1}'), 'json');
+    assert.equal(detectFormat(' [1, 2] '), 'json');
+    assert.equal(detectFormat('<a><b>x</b></a>'), 'xml');
+    assert.equal(detectFormat('{not json'), null);
+    assert.equal(detectFormat('<a><b></a>'), null);
+    assert.equal(detectFormat('Sales'), null);
+  });
+
+  test('indents JSON and XML; says why it cannot', () => {
+    assert.equal(formatValue('{"a":1,"b":[true,null]}', 'json').text, '{\n  "a": 1,\n  "b": [\n    true,\n    null\n  ]\n}');
+    assert.equal(formatValue('<?xml version="1.0"?><a x="1"><b>t &amp; u</b><c/></a>', 'xml').text,
+      '<?xml version="1.0"?>\n<a x="1">\n  <b>t &amp; u</b>\n  <c/>\n</a>');
+    const bad = formatValue('{x', 'json');
+    assert.equal(bad.text, '{x');
+    assert.ok(bad.error);
+    assert.ok(formatValue('plain', 'xml').error);
+    assert.deepEqual(formatValue('as it is', 'plain'), { text: 'as it is', error: null });
+  });
+});

@@ -3,6 +3,51 @@
 Version numbers start at 2.7.0 (2026-10-23); before, changes were listed
 by date, with the version of the ArchiMate API they need.
 
+## 2.38.0 (2026-12-09)
+
+Needs the ArchiMate API 3.30.0 for selections in the search box and the
+diagram counts of live templates.
+
+* **The search box takes a selection**, as `for each` in a recipe script
+  does (API 3.30.0): `BusinessService, ApplicationService in layer business
+  where @Owner = "Sales" and not @Retired`. Text that starts like one is one:
+  an element type as it is spelt, `element`, `where`, `in folder`, `in layer`,
+  a condition (`name contains "Pay"`, `type = Node`, `not @Retired`), or a
+  property condition with a value in quotes. It finds elements, by name; a
+  selection the API cannot read says what is wrong, and *Search the text …
+  instead* searches it as text (also offered for a single type name).
+  `@Owner=Sales` and the AND / OR property searches work as before. The
+  offline copy answers selections itself.
+* **Suggestions as you type** in the search box: earlier searches that
+  contain the text, the words of a selection (types, keywords, layers), the
+  model's property names after `@`, a property's values after `@Name =`,
+  folder paths after `in folder`, and for plain text the elements and views
+  whose names match (choosing one opens it). ↓ ↑ choose, Enter or Tab takes
+  one, Esc closes the list.
+* **Search history:** the last 30 searches are kept in the browser; the empty
+  box lists them (↓), with *Clear the search history*.
+* **Quick help** for the search box (the **?** next to it, with examples that
+  run when clicked) and for the script editor (*Quick help* in the script
+  dialogs: the statements, what a diagram shows, selections, options,
+  placeholders and the keys).
+* **The properties of an item** have a copy button (📋) and a menu (⋯, or a
+  right-click on the row): copy the value or `name: value`, find the items
+  with this value or this property, *Only elements where …* (the diagram
+  filter) and the property's own menu (label, colour by), and **Format as**
+  plain text, JSON or XML, indented; a value that is not in that format says
+  why. The format is kept per property name.
+* **The model heads the tree** instead of "Model tree": its name stays in
+  sight however far the tree is scrolled; a click shows its details, a
+  right-click or ⋯ its menu.
+* **Views counts the live templates** listed under it (its tooltip: how many
+  views, templates and the templates' diagrams), and **a live template shows
+  how many diagrams it makes now** (API 3.30.0), or *errors* when the model
+  no longer fits it.
+* **Forget the script…** in the script dialog forgets a script's kept text
+  without deleting its diagrams (before, only *Delete its diagrams…* with
+  *Also forget* did, so a script that made no diagrams could not be
+  forgotten).
+
 ## 2.37.0 (2026-11-30)
 
 Needs the ArchiMate API 3.29.0 for a property filter of several conditions.

@@ -192,6 +192,29 @@ for (const [label, id] of [['fixture', M], ['synthetic', SYN.model]]) {
       ]);
     });
 
+    test('search with a selection (API 3.30.0): types, layers, folders, conditions, pages, errors', async () => {
+      const s = await data();
+      const types = [...new Set(s.elements.map(e => e.type))];
+      const props = s.propertyIndex;
+      const top = s.organizations.find(o => o.label != null);
+      const sub = top?.children?.find(o => o.label != null);
+      const q = select => ['GET', `${m}/search`, { query: { select, kinds: 'elements,relationships,views', limit: 50 } }];
+      const v = props[0]?.values[0]?.value ?? 'x';
+      return compare(id, [
+        q('element'), q(types[0]), q(`${types.slice(0, 3).join(', ')}`), q('Junction'),
+        q('in layer application'), q('element in layer business where name contains "e"'),
+        q('where name contains "a" and not type = Node'), q('(name contains "a" or name contains "o") and type != Grouping'),
+        ...(top ? [q(`in folder "${top.label}"`)] : []), ...(sub ? [q(`element in folder "${top.label}/${sub.label}"`)] : []),
+        ...props.slice(0, 3).flatMap(p => [q(`@"${p.name}"`), q(`not @"${p.name}"`), q(`element where @"${p.name}" != "x"`)]),
+        ...(props.length ? [q(`@"${props[0].name}" = "${v}"`), q(`@"${props[0].name}" contains "${v.slice(0, 2)}"`)] : []),
+        ['GET', `${m}/search`, { query: { select: 'element', limit: 3, offset: 2, include: 'degree' } }],
+        ['GET', `${m}/search`, { query: { select: 'element', layers: 'Application', elementTypes: 'ApplicationComponent,Node' } }],
+        ['GET', `${m}/search`, { query: { select: 'element', kinds: 'views' } }],
+        q('BusinesService'), q('in folder "No such folder"'),
+        ['GET', `${m}/search`, { query: { select: 'element', q: 'a' } }],
+      ]);
+    });
+
     test('resolve: identifiers and folder paths', async () => {
       const s = await data();
       const xmi = [...s.elements.slice(0, 5), ...s.relationships.slice(0, 3), ...s.views].map(o => o.xmiIdentifier);

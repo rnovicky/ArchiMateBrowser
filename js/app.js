@@ -24,9 +24,10 @@ import {
 } from './app/menus.js';
 import {
   apiErrorText, checkCspNotes, closeSearch, linkFailed, linkStateList, linkedNew, loadLink, loadModels,
-  browseLinkFiles, createNewModel, openDeleteModel, openImport, openNewModel, openLinkDialog, openSettings, previewReplace, refreshModels, runImport, runSearch, setupMenuButton,
+  browseLinkFiles, createNewModel, initTreeModel, openDeleteModel, openImport, openNewModel, openLinkDialog, openSettings, previewReplace, refreshModels, runImport, runSearch, setupMenuButton,
   updateFromLink, updateModelButtons,
 } from './app/models.js';
+import { initSearchBox } from './app/searchbox.js';
 import { setupSignIn } from './app/signin.js';
 import { setupChangeBar } from './app/history.js';
 import {
@@ -415,6 +416,8 @@ $('#btn-settings').addEventListener('click', openSettings);
 $('#model-select').addEventListener('change', e => switchModel(e.target.value));
 $('#search-form').addEventListener('submit', e => { e.preventDefault(); runSearch($('#search-input').value); });
 $('#btn-search-close').addEventListener('click', closeSearch);
+initSearchBox(); // 2.38.0: suggestions, history, quick help
+initTreeModel(); // 2.38.0: the model at the head of the tree
 
 for (const b of document.querySelectorAll('#view-menu [data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
 

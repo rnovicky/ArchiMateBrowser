@@ -789,3 +789,43 @@ dialog.report-dialog[open] { display: flex; }
 .offline-password { position: fixed; z-index: 1000; left: 50%; top: 20vh; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 20px 24px; box-shadow: 0 8px 30px rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 8px; background: var(--panel, #fff); }
 .offline-password input { margin: 0 6px; }
 .offline-password-wrong { color: #b00020; }
+
+/* 2.38.0: the search box's suggestions and its quick help */
+.topbar .search { position: relative; display: flex; align-items: center; gap: 4px; }
+.search-help { flex: none; min-width: 24px; padding: 2px 6px; font-weight: 700; line-height: 1.2; }
+.search-suggest { position: absolute; z-index: 60; top: calc(100% + 2px); left: 0; right: 30px; margin: 0; padding: 4px 0; list-style: none;
+  max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 13px; }
+.search-suggest[hidden] { display: none; }
+.search-suggest li[role=option] { display: flex; align-items: baseline; gap: 6px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.search-suggest li[role=option]:hover, .search-suggest li[aria-selected=true] { background: var(--accent-soft); }
+.search-suggest .suggest-heading { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .3px; }
+.search-suggest .suggest-icon { flex: none; width: 1.2em; text-align: center; color: var(--muted); }
+.search-suggest .suggest-label { overflow: hidden; text-overflow: ellipsis; }
+.search-suggest .suggest-syntax .suggest-label { font-family: Consolas, "Cascadia Mono", monospace; }
+.search-suggest .suggest-hint { margin-left: auto; padding-left: 12px; color: var(--muted); font-size: 12px; }
+.search-suggest .suggest-clear { color: var(--muted); }
+.help-dialog { width: min(760px, calc(100vw - 40px)); max-height: calc(100vh - 60px); overflow: auto; }
+.help-dialog .help-table { border-collapse: collapse; width: 100%; }
+.help-dialog .help-table td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.help-dialog .help-table td:first-child { white-space: nowrap; }
+.help-dialog code { font-size: 12px; }
+.help-dialog pre { background: var(--bg); padding: 8px 10px; border-radius: 4px; overflow: auto; font-size: 12px; }
+.help-dialog h3 { margin: 14px 0 4px; }
+
+/* 2.38.0: the model at the head of the tree section (instead of "Model tree"); its row in the tree is hidden */
+.tree-model { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 2px 4px; font-weight: 600; font-size: 12px; border-radius: 4px; }
+.tree-model:not(:disabled):hover { background: var(--accent-soft); }
+.tree-model:disabled { color: var(--muted); font-weight: 400; opacity: 1; }
+.tree-model .tree-sub { font-weight: 400; color: var(--muted); }
+.tree-model-menu { flex: none; padding: 0 6px; font-weight: 700; }
+#tree > .tree > li[aria-level="1"] > .tree-row { display: none; }
+#tree > .tree > li[aria-level="1"] > ul { padding-left: 0; }
+
+/* 2.38.0: the properties of an item: copy, find and filter by a value, show it formatted */
+.props-table td.prop-value { position: relative; }
+.props-table .prop-tools { float: right; display: inline-flex; gap: 2px; visibility: hidden; margin-left: 6px; }
+.props-table tr:hover .prop-tools, .props-table tr:focus-within .prop-tools { visibility: visible; }
+.props-table .prop-tools button { padding: 0 5px; font-size: 12px; line-height: 1.4; min-width: 0; }
+.props-table pre.prop-formatted { margin: 2px 0 0; max-height: 24em; overflow: auto; background: var(--bg); padding: 6px 8px; border-radius: 4px;
+  font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.props-table .prop-format-note { color: var(--muted); font-size: 11px; }

@@ -204,10 +204,7 @@ export function buildTree(store) {
       },
       { key: 'elements', icon: '◧', label: t('Elements'), sub: String(st.elements.total), children: layerSpecs, data: { kind: 'whole' } },
       { key: 'relationships', icon: '⇢', label: t('Relationships'), sub: String(st.relationships.total), children: relTypeSpecs },
-      {
-        key: 'views', icon: '🖼', label: t('Views'), sub: String(st.views.total),
-        children: viewsSpecs(s.views),
-      },
+      viewsHeading(s, st),
       {
         icon: '🏷', label: t('Property definitions'), data: { kind: 'propdefs' },
         loadChildren: async () => (await api.propertyDefinitions(s.id)).map(p => propertySpec(s, p)),
@@ -215,6 +212,20 @@ export function buildTree(store) {
       { icon: 'ℹ', label: t('Metadata'), data: { kind: 'metadata' } },
     ],
   }];
+}
+
+/**
+ * 2.38.0: Views counts what is listed under it, the views and the live templates; its tooltip says how many of
+ * each, and how many diagrams the templates make now.
+ */
+function viewsHeading(s, st) {
+  const live = s.liveScripts || [];
+  const diagrams = live.reduce((n, x) => n + (x.diagrams || 0), 0);
+  return {
+    key: 'views', icon: '🖼', label: t('Views'), sub: String(st.views.total + live.length),
+    title: live.length ? t('{views} views and {live} live templates ({n} diagrams now)', { views: st.views.total, live: live.length, n: diagrams }) : undefined,
+    children: viewsSpecs(s.views),
+  };
 }
 
 /**
@@ -233,8 +244,11 @@ export function viewsSpecs(views) {
  */
 export function liveScriptSpec(x) {
   return {
-    key: `ls:${x.id}`, icon: '🔁', label: x.name, sub: t('live'),
-    title: t('Live template: its diagrams are worked out from the model whenever it is opened'),
+    // 2.38.0 (API 3.30.0): the number of diagrams it makes now
+    key: `ls:${x.id}`, icon: '🔁', label: x.name,
+    sub: x.ok === false ? t('errors') : x.diagrams != null ? String(x.diagrams) : t('live'),
+    title: [t('Live template: its diagrams are worked out from the model whenever it is opened'),
+      x.ok === false ? t('The model no longer fits it: open its script') : x.diagrams != null ? t('{n} diagram(s) now', { n: x.diagrams }) : ''].filter(Boolean).join('\n'),
     data: { kind: 'livescript', id: x.id, name: x.name },
     loadChildren: async () => {
       const r = await api.recipeScripts.expand(state.store.id, x.id);
